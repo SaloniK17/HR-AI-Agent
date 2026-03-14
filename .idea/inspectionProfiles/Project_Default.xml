@@ -1,0 +1,76 @@
+<component name="InspectionProjectProfileManager">
+  <profile version="1.0">
+    <option name="myName" value="Project Default" />
+    <inspection_tool class="PyPackageRequirementsInspection" enabled="true" level="WARNING" enabled_by_default="true">
+      <option name="ignoredPackages">
+        <list>
+          <option value="psycopg2-binary" />
+          <option value="pydantic-settings" />
+          <option value="python-jose" />
+          <option value="passlib" />
+          <option value="python-multipart" />
+          <option value="httpx" />
+          <option value="aiohttp" />
+          <option value="opentelemetry-instrumentation-sqlalchemy" />
+          <option value="opentelemetry-instrumentation-redis" />
+          <option value="opentelemetry-instrumentation-httpx" />
+          <option value="opentelemetry-exporter-otlp-proto-grpc" />
+          <option value="opentelemetry-exporter-otlp-proto-http" />
+          <option value="opentelemetry-resource-detector-container" />
+          <option value="prometheus-client" />
+          <option value="python-dotenv" />
+          <option value="rich" />
+          <option value="pytest" />
+          <option value="pytest-asyncio" />
+          <option value="pytest-cov" />
+          <option value="black" />
+          <option value="isort" />
+          <option value="flake8" />
+          <option value="mypy" />
+          <option value="gunicorn" />
+          <option value="schedule" />
+          <option value="cachetools" />
+          <option value="tenacity" />
+          <option value="structlog" />
+          <option value="fastapi" />
+          <option value="uvicorn" />
+          <option value="sqlalchemy" />
+          <option value="pymysql" />
+          <option value="alembic" />
+          <option value="redis" />
+          <option value="hiredis" />
+          <option value="google-generativeai" />
+          <option value="google-auth" />
+          <option value="pydantic" />
+          <option value="slowapi" />
+          <option value="requests" />
+          <option value="python-dateutil" />
+          <option value="nginx" />
+          <option value="orjson" />
+          <option value="celery" />
+          <option value="aiosmtplib" />
+          <option value="aiofiles" />
+          <option value="pytz" />
+          <option value="click" />
+          <option value="aiomysql" />
+          <option value="asyncmy" />
+          <option value="cryptography" />
+          <option value="opentelemetry-api" />
+          <option value="opentelemetry-sdk" />
+          <option value="opentelemetry-instrumentation-fastapi" />
+          <option value="opentelemetry-exporter-otlp" />
+          <option value="opentelemetry-exporter-prometheus" />
+          <option value="aioredis" />
+          <option value="asyncio-mqtt" />
+          <option value="opentelemetry-instrumentation-requests" />
+          <option value="opentelemetry-propagator-b3" />
+          <option value="opentelemetry-propagator-jaeger" />
+          <option value="typer" />
+          <option value="pre-commit" />
+          <option value="email-validator" />
+          <option value="python-decouple" />
+        </list>
+      </option>
+    </inspection_tool>
+  </profile>
+</component>
