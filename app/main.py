@@ -20,6 +20,8 @@ from app.controllers import chat_router
 from app.services import agent_service, gemini_service, tool_service, employee_service
 from app.schemas.chat_request import ErrorResponse
 from app.observability import tracing_service, metrics_service
+# Import tools to trigger registration
+from app.tools import tool_registry
 
 # Configure logging
 logging.basicConfig(

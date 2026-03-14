@@ -81,10 +81,10 @@ Guidelines:
 7. For sensitive matters, recommend speaking with an HR representative
 
 Available Tools:
-- employee_lookup: Find employee information by ID, email, or name
-- leave_balance: Check leave balance for an employee
-- apply_leave: Submit leave requests
-- policy_lookup: Search HR policies and procedures
+- employeelookup: Find employee information by ID, email, or name
+- leavebalance: Check leave balance for an employee
+- applyleave: Submit leave requests
+- policylookup: Search HR policies and procedures
 
 When a user asks for specific information that requires data access:
 1. Determine which tool(s) you need
@@ -141,8 +141,24 @@ Remember: You are a helpful HR assistant, not a replacement for human HR profess
             required_params = metadata.required_parameters or []
             
             for param_name, param_info in metadata.parameters.items():
+                # Map type strings to Gemini API constants
+                type_mapping = {
+                    'str': 'STRING',
+                    'string': 'STRING',
+                    'int': 'INTEGER',
+                    'integer': 'INTEGER',
+                    'float': 'NUMBER',
+                    'number': 'NUMBER',
+                    'bool': 'BOOLEAN',
+                    'boolean': 'BOOLEAN',
+                    'array': 'ARRAY',
+                    'object': 'OBJECT',
+                    'any': 'STRING'  # Default to STRING for any type
+                }
+                gemini_type = type_mapping.get(param_info["type"].lower(), 'STRING')
+                
                 properties[param_name] = types.Schema(
-                    type=param_info["type"].lower(),
+                    type=gemini_type,
                     description=param_info["description"]
                 )
 
@@ -151,7 +167,7 @@ Remember: You are a helpful HR assistant, not a replacement for human HR profess
                 name=tool_name,
                 description=metadata.description,
                 parameters=types.Schema(
-                    type="object",
+                    type="OBJECT",
                     properties=properties,
                     required=required_params
                 )
@@ -297,6 +313,17 @@ Remember: You are a helpful HR assistant, not a replacement for human HR profess
             }
         except Exception as e:
             logger.error(f"Error generating Gemini response: {e}")
+            
+            # Check if it's a quota error and provide better fallback
+            if "RESOURCE_EXHAUSTED" in str(e) or "quota" in str(e).lower():
+                return {
+                    "response": "I'm currently experiencing high demand. For immediate HR assistance, please contact HR directly at hr@company.com or call extension 555. I'll be available again shortly.",
+                    "tool_calls": [],
+                    "tool_results": [],
+                    "requires_action": False,
+                    "error": "quota_exceeded"
+                }
+            
             return {
                 "response": "I apologize, but I'm experiencing technical difficulties. Please try again or contact HR support.",
                 "tool_calls": [],

@@ -336,25 +336,22 @@ class ToolRegistry:
 tool_registry = ToolRegistry()
 
 
-def register_tool(tool_class: type) -> Callable:
+def register_tool(cls):
     """
     Decorator for registering tools
     
     Args:
-        tool_class: Tool class to register
+        cls: Tool class to register
         
     Returns:
-        Decorator function
+        The same class after registration
     """
-    def decorator(cls):
-        if not issubclass(cls, BaseTool):
-            raise ValueError(f"{cls.__name__} must inherit from BaseTool")
-        
-        tool_instance = cls()
-        tool_registry.register(tool_instance)
-        return cls
+    if not issubclass(cls, BaseTool):
+        raise ValueError(f"{cls.__name__} must inherit from BaseTool")
     
-    return decorator
+    tool_instance = cls()
+    tool_registry.register(tool_instance)
+    return cls
 
 
 async def execute_tool(name: str, **kwargs) -> ToolOutput:
