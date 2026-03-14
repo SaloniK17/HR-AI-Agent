@@ -1,6 +1,6 @@
 # HR Assistant API
 
-Production-grade AI HR Assistant built with Python, FastAPI, and Google Gemini AI.
+HR Assistant built with Python, FastAPI, and Google Gemini AI.
 
 ## 🚀 Features
 
