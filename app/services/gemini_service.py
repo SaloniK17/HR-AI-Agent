@@ -52,96 +52,54 @@ class GeminiService:
         # Configure Gemini API with new client
         self.client = genai.Client(api_key=self.api_key)
 
-        # Available tools for function calling
-        self.available_tools = self._get_available_tools()
-
         # System prompt for HR assistant
         self.system_prompt = self._get_system_prompt()
+        
+        # Available tools for function calling
+        self.available_tools = self._get_available_tools()
 
     def _get_system_prompt(self) -> str:
         """
         Get the system prompt for the HR assistant
         """
-        return """You are an intelligent HR Assistant for a modern company. Your role is to help employees with HR-related queries and tasks.
-
-Your capabilities include:
+        return """You are an HR Assistant. Help employees with:
 - Employee information lookup
 - Leave balance checking
-- Leave application processing
+- Leave application processing  
 - HR policy information
-- General HR guidance and support
+- General HR guidance
 
 Guidelines:
-1. Always be professional, helpful, and empathetic
-2. Maintain employee confidentiality
-3. Provide accurate information based on available data
-4. When you need specific data, use the appropriate tools
-5. If you cannot find information, suggest contacting HR directly
-6. Never make up employee data or company policies
-7. For sensitive matters, recommend speaking with an HR representative
+1. Be professional and helpful
+2. Maintain confidentiality
+3. Use tools when specific data is needed
+4. Don't make up employee data or policies
+5. For sensitive matters, recommend contacting HR
 
 Available Tools:
-- employeelookup: Find employee information by ID, email, or name
-- leavebalance: Check leave balance for an employee
+- employeelookup: Find employee info
+- leavebalance: Check leave balance
 - applyleave: Submit leave requests
-- policylookup: Search HR policies and procedures
+- policylookup: Search HR policies
 
-When a user asks for specific information that requires data access:
-1. Determine which tool(s) you need
-2. Extract the required parameters from the user's request
-3. Call the appropriate tool(s)
-4. Provide a helpful response based on the tool results
-
-If you need an employee ID but the user hasn't provided one, ask for it politely.
-Always explain what you're doing and why you need certain information.
-
-Remember: You are a helpful HR assistant, not a replacement for human HR professionals."""
-
-    # def _get_available_tools(self) -> List[Dict[str, Any]]:
-    #     """
-    #     Get list of available tools for function calling
-    #     """
-    #     tools_metadata = tool_registry.get_all_metadata()
-    #     tools = []
-    #
-    #     for tool_name, metadata in tools_metadata.items():
-    #         tool_definition = {
-    #             "name": tool_name,
-    #             "description": metadata.description,
-    #             "parameters": {
-    #                 "type": "object",
-    #                 "properties": {},
-    #                 "required": metadata.required_parameters or {}
-    #             }
-    #         }
-    #
-    #         # Add parameter definitions
-    #         for param_name, param_info in metadata.parameters.items():
-    #             tool_definition["parameters"]["properties"][param_name] = {
-    #                 "type": param_info["type"].lower(),
-    #                 "description": param_info["description"]
-    #             }
-    #
-    #             if param_info.get("default") is not None:
-    #                 tool_definition["parameters"]["properties"][param_name]["default"] = param_info["default"]
-    #
-    #         tools.append(tool_definition)
-    #
-    #     return tools
+Always ask for employee ID if needed for specific data."""
 
     def _get_available_tools(self):
+        """
+        Get list of available tools for function calling using google-genai format
+        """
         tools_metadata = tool_registry.get_all_metadata()
-
+        
+        # Convert to function declarations
         function_declarations = []
-
+        
         for tool_name, metadata in tools_metadata.items():
-
-            # Create parameters schema
+            # Create parameter schema
             properties = {}
             required_params = metadata.required_parameters or []
             
             for param_name, param_info in metadata.parameters.items():
-                # Map type strings to Gemini API constants
+                # Simple type mapping using correct enum values
                 type_mapping = {
                     'str': 'STRING',
                     'string': 'STRING',
@@ -157,33 +115,34 @@ Remember: You are a helpful HR assistant, not a replacement for human HR profess
                 }
                 gemini_type = type_mapping.get(param_info["type"].lower(), 'STRING')
                 
-                properties[param_name] = types.Schema(
-                    type=gemini_type,
-                    description=param_info["description"]
-                )
+                properties[param_name] = {
+                    "type": gemini_type,
+                    "description": param_info["description"]
+                }
 
             # Create function declaration
-            function_declaration = types.FunctionDeclaration(
-                name=tool_name,
-                description=metadata.description,
-                parameters=types.Schema(
-                    type="OBJECT",
-                    properties=properties,
-                    required=required_params
-                )
-            )
+            function_declaration = {
+                "name": tool_name,
+                "description": metadata.description,
+                "parameters": {
+                    "type": "OBJECT",
+                    "properties": properties,
+                    "required": required_params
+                }
+            }
             
             function_declarations.append(function_declaration)
 
-        return [types.Tool(function_declarations=function_declarations)]
-
+        # Create tools using types.Tool
+        tools = types.Tool(function_declarations=function_declarations)
+        return [tools]
 
     async def generate_response(self,
                              message: str,
                              conversation_history: Optional[List[Dict[str, str]]] = None,
                              user_context: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """
-        Generate response from Gemini AI using the new genai API
+        Generate response from Gemini AI using google-genai with function calling
 
         Args:
             message: User message
@@ -198,64 +157,40 @@ Remember: You are a helpful HR assistant, not a replacement for human HR profess
             if not message or not message.strip():
                 raise ValueError("Message is required")
 
-            # Prepare conversation contents
-            contents = []
-
-            # Add system prompt
-            contents.append(types.Content(
-                role="user",
-                parts=[types.Part(text=self.system_prompt)]
-            ))
-            contents.append(types.Content(
-                role="model",
-                parts=[types.Part(text="I understand. I'm ready to help as an HR assistant.")]
-            ))
-
-            # Add conversation history (limit to last 10 turns)
-            if conversation_history:
-                for turn in conversation_history[-10:]:
-                    if turn.get("role") in ["user", "model"]:
-                        # Validate turn structure
-                        if "content" in turn and turn["content"].strip():
-                            role = "user" if turn["role"] == "user" else "model"
-                            contents.append(types.Content(
-                                role=role,
-                                parts=[types.Part(text=turn["content"])]
-                            ))
-
-            # Add user context if available
-            if user_context:
-                context_info = f"Current user context: {json.dumps(user_context, indent=2)}"
-                contents.append(types.Content(
-                    role="user",
-                    parts=[types.Part(text=context_info)]
-                ))
-                contents.append(types.Content(
-                    role="model",
-                    parts=[types.Part(text="Context noted.")]
-                ))
-
-            # Add current message
-            contents.append(types.Content(
-                role="user",
-                parts=[types.Part(text=message)]
-            ))
-
-            # Generate response with timeout
             logger.info(f"Sending message to Gemini API: {message[:100]}...")
             
-            # Create generation config
+            # Prepare the conversation with system prompt
+            full_prompt = f"{self.system_prompt}\n\n"
+            
+            # Add user context if available
+            if user_context:
+                full_prompt += f"User Context: {json.dumps(user_context, indent=2)}\n\n"
+            
+            # Add conversation history if available
+            if conversation_history:
+                full_prompt += "Recent conversation:\n"
+                for turn in conversation_history[-5:]:  # Keep last 5 turns
+                    if turn.get("role") in ["user", "model"]:
+                        role = turn["role"].upper()
+                        full_prompt += f"{role}: {turn['content']}\n"
+                full_prompt += "\n"
+            
+            # Add current message
+            full_prompt += f"USER: {message}\n\nASSISTANT:"
+
+            # Create config with tools
             config = types.GenerateContentConfig(
+                tools=self.available_tools,
                 temperature=max(0.0, min(2.0, self.temperature)),
-                max_output_tokens=max(1, min(8192, self.max_tokens)),
-                tools=self.available_tools
+                max_output_tokens=max(1, min(8192, self.max_tokens))
             )
 
+            # Generate response
             response = await asyncio.wait_for(
                 asyncio.to_thread(
                     self.client.models.generate_content,
                     model=self.model_name,
-                    contents=contents,
+                    contents=full_prompt,
                     config=config
                 ),
                 timeout=settings.request_timeout
@@ -272,23 +207,40 @@ Remember: You are a helpful HR assistant, not a replacement for human HR profess
                 "requires_action": False
             }
 
-            # Extract text response
-            if response.candidates and response.candidates[0].content:
-                for part in response.candidates[0].content.parts:
-                    if part.text:
-                        result["response"] += part.text
-
-            # Check for function calls
-            if response.candidates and response.candidates[0].content:
-                for part in response.candidates[0].content.parts:
-                    if part.function_call:
-                        tool_call = {
-                            "name": part.function_call.name,
-                            "parameters": dict(part.function_call.args) if part.function_call.args else {}
-                        }
-                        logger.info(f"Gemini API requested function call: {tool_call['name']} with parameters: {tool_call['parameters']}")
-                        result["tool_calls"].append(tool_call)
-                        result["requires_action"] = True
+            # Extract text response or handle function calls
+            if hasattr(response, 'candidates') and response.candidates:
+                candidate = response.candidates[0]
+                if hasattr(candidate, 'content') and candidate.content:
+                    # Check if there are any function calls in the content parts
+                    function_calls_found = False
+                    for part in candidate.content.parts:
+                        if hasattr(part, 'function_call') and part.function_call:
+                            tool_call = {
+                                "name": part.function_call.name,
+                                "parameters": dict(part.function_call.args) if part.function_call.args else {}
+                            }
+                            logger.info(f"Gemini API requested function call: {tool_call['name']} with parameters: {tool_call['parameters']}")
+                            result["tool_calls"].append(tool_call)
+                            result["requires_action"] = True
+                            function_calls_found = True
+                    
+                    # If no function calls, try to get text response
+                    if not function_calls_found:
+                        # Try to get text from the response
+                        if hasattr(response, 'text') and response.text:
+                            result["response"] = response.text.strip()
+                        elif hasattr(candidate, 'content') and hasattr(candidate.content, 'parts'):
+                            # Extract text from parts
+                            text_parts = []
+                            for part in candidate.content.parts:
+                                if hasattr(part, 'text') and part.text:
+                                    text_parts.append(part.text)
+                            if text_parts:
+                                result["response"] = "".join(text_parts).strip()
+            else:
+                # Fallback: try to get text directly
+                if hasattr(response, 'text') and response.text:
+                    result["response"] = response.text.strip()
 
             logger.info(f"Found {len(result['tool_calls'])} function calls in Gemini response")
             return result
@@ -313,9 +265,15 @@ Remember: You are a helpful HR assistant, not a replacement for human HR profess
             }
         except Exception as e:
             logger.error(f"Error generating Gemini response: {e}")
+            logger.error(f"Full error details: {type(e).__name__}: {str(e)}")
+            logger.error(f"Error args: {e.args}")
             
-            # Check if it's a quota error and provide better fallback
-            if "RESOURCE_EXHAUSTED" in str(e) or "quota" in str(e).lower():
+            # Check specific error types and provide appropriate responses
+            error_str = str(e).lower()
+            logger.debug(f"Error string for analysis: {error_str}")
+            
+            if "resource_exhausted" in error_str or "quota" in error_str:
+                logger.warning("Detected quota/resource exhausted error")
                 return {
                     "response": "I'm currently experiencing high demand. For immediate HR assistance, please contact HR directly at hr@company.com or call extension 555. I'll be available again shortly.",
                     "tool_calls": [],
@@ -323,14 +281,51 @@ Remember: You are a helpful HR assistant, not a replacement for human HR profess
                     "requires_action": False,
                     "error": "quota_exceeded"
                 }
-            
-            return {
-                "response": "I apologize, but I'm experiencing technical difficulties. Please try again or contact HR support.",
-                "tool_calls": [],
-                "tool_results": [],
-                "requires_action": False,
-                "error": str(e)
-            }
+            elif "permission_denied" in error_str or "forbidden" in error_str or "api_key" in error_str:
+                logger.warning("Detected authentication error")
+                return {
+                    "response": "I'm having authentication issues. Please try again later or contact HR support for assistance.",
+                    "tool_calls": [],
+                    "tool_results": [],
+                    "requires_action": False,
+                    "error": "authentication_error"
+                }
+            elif "not_found" in error_str or "model" in error_str:
+                logger.warning("Detected model not found error")
+                return {
+                    "response": "I'm having configuration issues. Please try again later or contact HR support.",
+                    "tool_calls": [],
+                    "tool_results": [],
+                    "requires_action": False,
+                    "error": "model_not_found"
+                }
+            elif "timeout" in error_str or "deadline" in error_str:
+                logger.warning("Detected timeout error")
+                return {
+                    "response": "The request took too long to process. Please try again with a shorter message.",
+                    "tool_calls": [],
+                    "tool_results": [],
+                    "requires_action": False,
+                    "error": "timeout"
+                }
+            elif "invalid_argument" in error_str or "validation" in error_str:
+                logger.warning("Detected validation error")
+                return {
+                    "response": "I received an invalid request. Please rephrase your question and try again.",
+                    "tool_calls": [],
+                    "tool_results": [],
+                    "requires_action": False,
+                    "error": "invalid_request"
+                }
+            else:
+                logger.error(f"Unhandled error type: {type(e).__name__}, message: {str(e)}")
+                return {
+                    "response": f"I encountered a technical error: {str(e)}. Please try again or contact HR support.",
+                    "tool_calls": [],
+                    "tool_results": [],
+                    "requires_action": False,
+                    "error": "technical_error"
+                }
 
     async def execute_tool_calls(self, tool_calls: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         """
@@ -381,7 +376,7 @@ Remember: You are a helpful HR assistant, not a replacement for human HR profess
                                     tool_results: List[Dict[str, Any]],
                                     conversation_history: Optional[List[Dict[str, str]]] = None) -> str:
         """
-        Generate final response after tool execution using the new genai API
+        Generate final response after tool execution using simple text format
 
         Args:
             message: Original user message
@@ -392,75 +387,65 @@ Remember: You are a helpful HR assistant, not a replacement for human HR profess
             Final response string
         """
         try:
-            # Prepare conversation contents with tool results
-            contents = []
-
-            # Add system prompt
-            contents.append(types.Content(
-                role="user",
-                parts=[types.Part(text=self.system_prompt)]
-            ))
-            contents.append(types.Content(
-                role="model",
-                parts=[types.Part(text="I understand. I'm ready to help as an HR assistant.")]
-            ))
-
-            # Add conversation history
+            # Build prompt with tool results
+            full_prompt = f"{self.system_prompt}\n\n"
+            
+            # Add conversation history if available
             if conversation_history:
+                full_prompt += "Recent conversation:\n"
                 for turn in conversation_history[-5:]:  # Keep last 5 turns
                     if turn.get("role") in ["user", "model"]:
-                        role = "user" if turn["role"] == "user" else "model"
-                        contents.append(types.Content(
-                            role=role,
-                            parts=[types.Part(text=turn["content"])]
-                        ))
-
-            # Add original message
-            contents.append(types.Content(
-                role="user",
-                parts=[types.Part(text=message)]
-            ))
-
+                        role = turn["role"].upper()
+                        full_prompt += f"{role}: {turn['content']}\n"
+                full_prompt += "\n"
+            
             # Add tool results
-            for tool_result in tool_results:
-                tool_info = f"Tool '{tool_result['name']}' returned: {json.dumps(tool_result['result'], indent=2)}"
-                contents.append(types.Content(
-                    role="user",
-                    parts=[types.Part(text=tool_info)]
-                ))
-                contents.append(types.Content(
-                    role="model",
-                    parts=[types.Part(text="Tool result received.")]
-                ))
-
+            if tool_results:
+                full_prompt += "Tool results:\n"
+                for tool_result in tool_results:
+                    if tool_result.get("success"):
+                        tool_info = f"Tool '{tool_result['name']}' returned: {json.dumps(tool_result['result'], indent=2)}"
+                        full_prompt += f"{tool_info}\n"
+                    else:
+                        full_prompt += f"Tool '{tool_result['name']}' failed: {tool_result.get('error', 'Unknown error')}\n"
+                full_prompt += "\n"
+            
             # Add final instruction
-            contents.append(types.Content(
-                role="user",
-                parts=[types.Part(text="Based on the tool results above, please provide a helpful, natural response to the user's original message. Explain what you found and provide clear guidance.")]
-            ))
+            full_prompt += f"Based on the tool results above, please provide a helpful, natural response to the user's original message: '{message}'. Explain what you found and provide clear guidance."
 
-            # Generate final response
+            # Generate response
             config = types.GenerateContentConfig(
                 temperature=max(0.0, min(2.0, self.temperature)),
                 max_output_tokens=max(1, min(8192, self.max_tokens))
             )
 
-            response = await asyncio.to_thread(
-                self.client.models.generate_content,
-                model=self.model_name,
-                contents=contents,
-                config=config
+            response = await asyncio.wait_for(
+                asyncio.to_thread(
+                    self.client.models.generate_content,
+                    model=self.model_name,
+                    contents=full_prompt,
+                    config=config
+                ),
+                timeout=settings.request_timeout
             )
 
             # Extract text response
-            if response.candidates and response.candidates[0].content:
-                final_response = ""
-                for part in response.candidates[0].content.parts:
-                    if part.text:
-                        final_response += part.text
-                return final_response
-            else:
-                return "I apologize, but I couldn't generate a proper response based on the tool results."
+            if hasattr(response, 'candidates') and response.candidates:
+                candidate = response.candidates[0]
+                if hasattr(candidate, 'content') and candidate.content:
+                    # Try to get text from response
+                    if hasattr(response, 'text') and response.text:
+                        return response.text.strip()
+                    elif hasattr(candidate, 'content') and hasattr(candidate.content, 'parts'):
+                        # Extract text from parts
+                        text_parts = []
+                        for part in candidate.content.parts:
+                            if hasattr(part, 'text') and part.text:
+                                text_parts.append(part.text)
+                        if text_parts:
+                            return "".join(text_parts).strip()
+            
+            return "I apologize, but I couldn't generate a proper response based on tool results."
 
         except Exception as e:
             logger.error(f"Error generating final response: {e}")
@@ -474,10 +459,9 @@ Remember: You are a helpful HR assistant, not a replacement for human HR profess
             True if service is healthy, False otherwise
         """
         try:
-            return "true"
-            # # Simple test call
-            # test_response = await self.generate_response("Hello, can you help me?")
-            # return "error" not in test_response.lower() and len(test_response.get("response", "")) > 0
+            # Simple test call with minimal tokens
+            test_response = await self.generate_response("Hello")
+            return test_response.get("error") is None and len(test_response.get("response", "")) > 0
         except Exception as e:
             logger.error(f"Gemini health check failed: {e}")
             return False

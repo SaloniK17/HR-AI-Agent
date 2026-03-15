@@ -72,13 +72,14 @@ class LeaveBalanceTool(BaseTool):
                 if leave_type:
                     # Single leave type
                     balance = leave_balances[0]
+                    calculated_balance = balance.total_days - balance.used_days
                     balance_data = {
                         "employee_id": employee_id,
                         "employee_name": f"{employee.first_name} {employee.last_name}",
                         "leave_type": balance.leave_type,
                         "total_days": balance.total_days,
                         "used_days": balance.used_days,
-                        "balance_days": balance.balance_days,
+                        "balance_days": calculated_balance,
                         "year": balance.year,
                         "usage_percentage": round((balance.used_days / balance.total_days * 100), 1) if balance.total_days > 0 else 0
                     }
@@ -96,18 +97,19 @@ class LeaveBalanceTool(BaseTool):
                     total_balance = 0
                     
                     for balance in leave_balances:
+                        calculated_balance = balance.total_days - balance.used_days
                         leave_info = {
                             "leave_type": balance.leave_type,
                             "total_days": balance.total_days,
                             "used_days": balance.used_days,
-                            "balance_days": balance.balance_days,
+                            "balance_days": calculated_balance,
                             "usage_percentage": round((balance.used_days / balance.total_days * 100), 1) if balance.total_days > 0 else 0
                         }
                         balance_data["leave_balances"].append(leave_info)
                         
                         total_allocated += balance.total_days
                         total_used += balance.used_days
-                        total_balance += balance.balance_days
+                        total_balance += calculated_balance
                     
                     balance_data["summary"] = {
                         "total_allocated": total_allocated,
@@ -156,7 +158,6 @@ class LeaveBalanceTool(BaseTool):
                 leave_type=balance_data["leave_type"],
                 total_days=balance_data["total_days"],
                 used_days=balance_data["used_days"],
-                balance_days=balance_data["total_days"] - balance_data["used_days"],
                 year=year
             )
             

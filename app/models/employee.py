@@ -40,7 +40,6 @@ class LeaveBalance(Base):
     leave_type = Column(String(50), nullable=False)  # annual, sick, personal, maternity
     total_days = Column(Integer, default=0, nullable=False)
     used_days = Column(Integer, default=0, nullable=False)
-    balance_days = Column(Integer, default=0, nullable=False)
     year = Column(Integer, nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
@@ -135,16 +134,7 @@ class LeaveBalanceBase(BaseModel):
     leave_type: str = Field(..., pattern=r'^(annual|sick|personal|maternity)$')
     total_days: int = Field(..., ge=0)
     used_days: int = Field(..., ge=0)
-    balance_days: int = Field(..., ge=0)
     year: int = Field(..., ge=2020, le=2030)
-    
-    @validator('balance_days')
-    def validate_balance(cls, v, values):
-        if 'total_days' in values and 'used_days' in values:
-            expected = values['total_days'] - values['used_days']
-            if v != expected:
-                raise ValueError('Balance must equal total minus used')
-        return v
 
 
 class LeaveBalanceResponse(LeaveBalanceBase):
